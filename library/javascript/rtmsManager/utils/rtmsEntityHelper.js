@@ -13,6 +13,11 @@ export function getRtmsEntityKey(rtmsType = 'meeting') {
 }
 
 export function buildRtmsEntityPayload(rtmsType, rtmsId) {
+  if (rtmsType === 'videoSdk') {
+    // Video SDK handshakes carry the session ID in both fields.
+    return { session_id: rtmsId, meeting_uuid: rtmsId };
+  }
+
   return { [getRtmsEntityKey(rtmsType)]: rtmsId };
 }
 
