@@ -42,6 +42,5 @@ out/
 .nvm/
 
 .env
-package-lock.json
 !llm-router-server/package-lock.json
 !mcp_client/package-lock.json

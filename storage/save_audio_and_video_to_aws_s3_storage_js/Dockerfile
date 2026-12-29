@@ -19,4 +19,5 @@ RUN mkdir -p recordings && chown node:node recordings
 USER node
 EXPOSE 3000
 VOLUME ["/workspace/rtms-samples/storage/save_audio_and_video_to_aws_s3_storage_js/recordings"]
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 CMD node -e "const net=require('net');const s=net.connect(Number(process.env.PORT||3000),'127.0.0.1',()=>{s.end();process.exit(0);});s.on('error',()=>process.exit(1));setTimeout(()=>process.exit(1),2000);"
 CMD ["node", "index.js"]

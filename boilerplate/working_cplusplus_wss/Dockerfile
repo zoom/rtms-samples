@@ -10,4 +10,5 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 WORKDIR /app
 COPY --from=build /src/bin/ZoomWebSocketClient /app/ZoomWebSocketClient
 USER appuser
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 CMD test -d /proc/1 || exit 1
 ENTRYPOINT ["/app/ZoomWebSocketClient"]

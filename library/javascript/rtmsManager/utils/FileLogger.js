@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import util from 'util';
 
 let logDir = null;
 
@@ -122,7 +123,7 @@ export class FileLogger {
   }
 
   static addToBuffer(logMessage) {
-    if (!this.fileEnabled) return;
+    if (!this.fileEnabled || !logDir) return;
     
     this.logBuffer.push(logMessage);
 
@@ -181,9 +182,19 @@ export class FileLogger {
   }
 
   static formatMessage(...args) {
-    return args.map(arg =>
-      (typeof arg === 'object' && arg !== null) ? JSON.stringify(arg, null, 2) : String(arg)
-    ).join(' ');
+    return args.map(arg => {
+      if (arg instanceof Error) {
+        return arg.stack || arg.message || String(arg);
+      }
+      if (typeof arg === 'object' && arg !== null) {
+        try {
+          return JSON.stringify(arg, null, 2);
+        } catch {
+          return util.inspect(arg, { depth: 4, breakLength: Infinity });
+        }
+      }
+      return String(arg);
+    }).join(' ');
   }
 
   /**

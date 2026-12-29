@@ -15,4 +15,5 @@ COPY --from=dependencies /opt/venv /opt/venv
 COPY --from=dependencies --chown=nobody:nogroup /app /app
 USER nobody
 EXPOSE 3000
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 CMD python -c "import os,socket;s=socket.create_connection(('127.0.0.1',int(os.environ.get('PORT','3000'))),2);s.close()"
 CMD ["gunicorn", "--bind", "0.0.0.0:3000", "index:app"]

@@ -404,7 +404,7 @@ function connectToMediaWebSocket(mediaUrls, meetingUuid, streamId, signalingSock
         console.warn(`[Media] No allowed wss:// media URL in: ${mediaUrl}`);
         return;
     }
-    const mediaWs = new WebSocket(wsMediaUrl, { rejectUnauthorized: false });
+    const mediaWs = new WebSocket(wsMediaUrl);
     conn.media[mediaType] = mediaWs;
 
     mediaWs.on('open', () => {

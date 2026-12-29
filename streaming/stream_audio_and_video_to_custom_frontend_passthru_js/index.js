@@ -366,7 +366,7 @@ function connectToMediaWebSocket(mediaUrl, meetingUuid, streamId, signalingSocke
         return;
     }
 
-    const mediaWs = new WebSocket(wsMediaUrl, { rejectUnauthorized: false });
+    const mediaWs = new WebSocket(wsMediaUrl);
     conn.media[mediaType] = mediaWs;
 
     mediaWs.on('open', () => {

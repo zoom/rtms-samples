@@ -10,6 +10,7 @@ import (
 	"io/ioutil"
 	"log"
 	"math/rand"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -422,6 +423,19 @@ func absInt64(value int64) int64 {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "--healthcheck" {
+		port := os.Getenv("PORT")
+		if port == "" {
+			port = "3000"
+		}
+		conn, err := net.DialTimeout("tcp", "127.0.0.1:"+port, 2*time.Second)
+		if err != nil {
+			os.Exit(1)
+		}
+		_ = conn.Close()
+		os.Exit(0)
+	}
+
 	godotenv.Load()
 
 	configuredMedia := strings.TrimSpace(os.Getenv("RTMS_MEDIA_TYPES"))

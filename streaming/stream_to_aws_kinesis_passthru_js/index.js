@@ -303,7 +303,7 @@ function connectToMediaWebSocket(mediaUrl, meetingUuid, streamId, signalingSocke
         return;
     }
 
-    const mediaWs = new WebSocket(wsMediaUrl, { rejectUnauthorized: false });
+    const mediaWs = new WebSocket(wsMediaUrl);
 
     const conn = activeConnections.get(streamId);
     conn.media ||= {};

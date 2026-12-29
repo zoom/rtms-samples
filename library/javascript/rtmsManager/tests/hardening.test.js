@@ -3,7 +3,8 @@ import test from 'node:test';
 import { FrontendWssManager } from '../FrontendWssManager.js';
 import { RTMSManager } from '../RTMSManager.js';
 import { RTMSMessageHandler } from '../RTMSMessageHandler.js';
-import { mergeMediaConfig } from '../mediaSocket.js';
+import { computeReconnectDelayMs, mergeMediaConfig } from '../mediaSocket.js';
+import { FileLogger } from '../utils/FileLogger.js';
 import { MediaEventDispatcher } from '../utils/MediaEventDispatcher.js';
 import { RTMSConfigHelper } from '../utils/RTMSConfigHelper.js';
 
@@ -197,4 +198,29 @@ test('handler stop cancels reconnect timers and waits for socket closure', async
 
   assert.equal(handler.media.video.reconnectTimer, null);
   assert.ok(Date.now() - startedAt >= 15);
+});
+
+test('media socket reconnect delay uses bounded exponential backoff with jitter', () => {
+  const noJitter = { baseMs: 1000, maxMs: 30000, jitterRatio: 0 };
+  assert.equal(computeReconnectDelayMs(1, noJitter), 1000);
+  assert.equal(computeReconnectDelayMs(2, noJitter), 2000);
+  assert.equal(computeReconnectDelayMs(3, noJitter), 4000);
+  assert.equal(computeReconnectDelayMs(6, noJitter), 30000);
+
+  const lowJitter = computeReconnectDelayMs(2, { baseMs: 1000, maxMs: 30000, jitterRatio: 0.2, random: () => 0 });
+  const highJitter = computeReconnectDelayMs(2, { baseMs: 1000, maxMs: 30000, jitterRatio: 0.2, random: () => 1 });
+  assert.equal(lowJitter, 1600);
+  assert.equal(highJitter, 2400);
+});
+
+test('FileLogger.formatMessage safely formats Error instances and circular objects', () => {
+  const err = new Error('boom');
+  const formattedErr = FileLogger.formatMessage('failed:', err);
+  assert.ok(formattedErr.includes('boom'));
+  assert.ok(!formattedErr.includes('{}'));
+
+  const circular = { name: 'loop' };
+  circular.self = circular;
+  const formattedCircular = FileLogger.formatMessage(circular);
+  assert.ok(formattedCircular.includes('loop'));
 });

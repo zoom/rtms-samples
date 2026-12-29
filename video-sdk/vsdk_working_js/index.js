@@ -515,12 +515,6 @@ function connectToMediaWebSocket(
 ) {
   console.log(`[Media] Connecting ${mediaType} for video session ${sessionID}...`);
 
-  const wsOptions = {
-    rejectUnauthorized: false
-  };
-
-  console.log(`Media WebSocket SSL verification disabled`);
-
   // RTMS V2 media URLs can list wss:// and srt:// entries; use the wss:// one.
   const wsMediaUrl = selectAllowedRtmsCallbackUrl(mediaUrl);
   if (!wsMediaUrl) {
@@ -528,9 +522,9 @@ function connectToMediaWebSocket(
     return;
   }
 
-  const mediaWs = new WebSocket(wsMediaUrl, [], wsOptions);
+  const mediaWs = new WebSocket(wsMediaUrl);
   conn.media[mediaType] = { socket: mediaWs, state: 'connecting', lastKeepAlive: null };
-  console.log(`[Media] WebSocket instance created successfully, SSL verification disabled`);
+  console.log(`[Media] WebSocket instance created successfully`);
 
   mediaWs.on('open', () => {
     if (!conn.shouldReconnect) {
@@ -702,14 +696,8 @@ function connectToSignalingWebSocket(
    try {
      console.log(`[Signaling] Creating WebSocket instance for ${serverUrls}`);
 
-     const wsOptions = {
-       rejectUnauthorized: false
-     };
-
-     console.log(`Signaling WebSocket SSL verification disabled`);
-
-     signalingWs = new WebSocket(signalingUrl, [], wsOptions);
-    console.log(`[Signaling] WebSocket instance created successfully, SSL verification disabled`);
+     signalingWs = new WebSocket(signalingUrl);
+    console.log(`[Signaling] WebSocket instance created successfully`);
   } catch (err) {
     signalingLocksByStreamId.delete(streamId);
     console.error(`[Signaling] ❌ Failed to create WebSocket instance: ${err.message}`);

@@ -24,20 +24,47 @@ export class FrontendWssManager {
       maxPayload: Number(this.config.frontendWssMaxPayloadBytes) || 64 * 1024
     });
 
-    const pingInterval = 10000;
+    this.wss.on('error', (err) => {
+      this.logger.error('[FrontendWssManager] WebSocketServer error:', err);
+    });
+
+    const pingInterval = Number(this.config.frontendWssPingIntervalMs) || 10000;
     this.pingTimer = setInterval(() => {
       const pingMsg = JSON.stringify({ type: 'ping' });
       for (const client of this.frontendClients) {
-        if (client.readyState === 1) {
+        if (client.readyState !== 1) {
+          if (client.readyState > 1) {
+            this.frontendClients.delete(client);
+          }
+          continue;
+        }
+        if (client.isAlive === false) {
+          this.logger.warn('[FrontendWssManager] Terminating unresponsive frontend client');
+          this.frontendClients.delete(client);
+          try {
+            client.terminate();
+          } catch (err) {
+            this.logger.error('[FrontendWssManager] Error terminating unresponsive client:', err);
+          }
+          continue;
+        }
+        client.isAlive = false;
+        try {
           client.send(pingMsg);
-          // this.logger.log('[FrontendWssManager] 🔄 Ping sent to frontend client');
+        } catch (err) {
+          this.logger.warn(`[FrontendWssManager] Failed to ping client: ${err.message}`);
         }
       }
     }, pingInterval);
 
     this.wss.on('connection', (ws, request) => {
+      ws.isAlive = true;
       this.frontendClients.add(ws);
       this.logger.log('[FrontendWssManager] 🌐 Frontend client connected (unregistered, registering now...)');
+
+      ws.on('pong', () => {
+        ws.isAlive = true;
+      });
 
       // Kick if not registered within 15 seconds (increased from 5s to allow Zoom SDK context retrieval)
       const registrationTimeout = setTimeout(() => {
@@ -50,14 +77,16 @@ export class FrontendWssManager {
         }
       }, 15000);
 
-      ws.send(JSON.stringify({ type: 'connected', message: 'Connected to RTMS backend. Please register.' }));
+      if (ws.readyState === 1) {
+        ws.send(JSON.stringify({ type: 'connected', message: 'Connected to RTMS backend. Please register.' }));
+      }
 
       ws.on('message', async (message) => {
         try {
           const data = JSON.parse(message.toString());
           
           if (data.type === 'pong') {
-            // this.logger.log('[FrontendWssManager] 🏓 Pong received from frontend client');
+            ws.isAlive = true;
             return;
           }
 
@@ -70,6 +99,11 @@ export class FrontendWssManager {
               request,
               socket: ws
             });
+
+            if (ws.readyState !== 1) {
+              clearTimeout(registrationTimeout);
+              return;
+            }
 
             if (registration.authorized) {
               ws.meetingUUID = String(registration.meetingUUID ?? meetingUUID);
@@ -91,7 +125,11 @@ export class FrontendWssManager {
         } catch (e) {
           this.logger.warn(`[FrontendWssManager] Invalid client message: ${e.message}`);
           if (ws.readyState === 1) {
-            ws.send(JSON.stringify({ type: 'error', message: 'Invalid message' }));
+            try {
+              ws.send(JSON.stringify({ type: 'error', message: 'Invalid message' }));
+            } catch (sendErr) {
+              this.logger.warn(`[FrontendWssManager] Failed to send error response: ${sendErr.message}`);
+            }
           }
         }
       });

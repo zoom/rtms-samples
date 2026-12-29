@@ -12,4 +12,5 @@ WORKDIR /app
 COPY --from=build /src/target/*.jar /app/app.jar
 USER appuser
 EXPOSE 3000
+HEALTHCHECK --interval=30s --timeout=3s --start-period=15s --retries=3 CMD bash -c "exec 3<>/dev/tcp/127.0.0.1/${PORT:-3000}"
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]

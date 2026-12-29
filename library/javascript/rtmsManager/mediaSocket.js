@@ -7,13 +7,24 @@ import { RTMSError } from './utils/RTMSError.js';
 import { isAllowedRtmsCallbackUrl } from './utils/rtmsUrlPolicy.js';
 import { DEFAULT_RTMS_PROTOCOL_VERSION } from './utils/rtmsProtocolDefinitions.js';
 
-const TYPE_FLAGS = {
-  audio: 1,
-  video: 2,
-  sharescreen: 4,
-  transcript: 8,
-  chat: 16
-};
+const INITIAL_RECONNECT_DELAY_MS = 1000;
+const MAX_RECONNECT_DELAY_MS = 30000;
+const DEFAULT_MAX_RECONNECT_ATTEMPTS = 10;
+
+export function computeReconnectDelayMs(
+  attempt,
+  {
+    baseMs = INITIAL_RECONNECT_DELAY_MS,
+    maxMs = MAX_RECONNECT_DELAY_MS,
+    jitterRatio = 0.2,
+    random = Math.random
+  } = {}
+) {
+  const safeAttempt = Math.max(1, Number(attempt) || 1);
+  const exponential = Math.min(maxMs, baseMs * Math.pow(2, safeAttempt - 1));
+  const jitter = exponential * jitterRatio * (random() * 2 - 1);
+  return Math.max(0, Math.round(exponential + jitter));
+}
 
 function buildMediaParamsForSocket(configuredMediaParams, mediaType) {
   const paramsBySocketType = {};
@@ -89,11 +100,9 @@ export function connectToMediaWebSocket(
       return;
     }
 
-    FileLogger.log(`[Media] [${conn.rtmsType},${meetingUuid},${streamId}] Generating signature for ${mediaType} handshake`);
-    
+    mediaObj.reconnectAttempts = 0;
 
-      const messageToSign = `${clientId},${meetingUuid},${streamId}`;
-       FileLogger.log(`[Media] [${conn.rtmsType},${meetingUuid},${streamId}] Message to sign: ${messageToSign}`);
+    FileLogger.log(`[Media] [${conn.rtmsType},${meetingUuid},${streamId}] Generating signature for ${mediaType} handshake`);
     const signature = generateRTMSSignature(meetingUuid, streamId, clientId, clientSecret);
    
 
@@ -182,7 +191,7 @@ export function connectToMediaWebSocket(
     });
   });
 
-  mediaWs.on('close', async () => {
+  mediaWs.on('close', () => {
     FileLogger.warn(`[Media] [${conn.rtmsType},${meetingUuid},${streamId}] ${mediaType} socket closed`);
     if (mediaObj.socket !== mediaWs) {
       FileLogger.log(`[Media] [${conn.rtmsType},${meetingUuid},${streamId}] Ignoring stale ${mediaType} socket close`);
@@ -199,7 +208,22 @@ export function connectToMediaWebSocket(
       conn.signaling.state === 'ready' &&
       conn.signaling.socket?.readyState === WebSocket.OPEN
     ) {
-      FileLogger.log(`[Media] [${conn.rtmsType},${meetingUuid},${streamId}] Reconnecting in 3s...`);
+      const maxAttempts = Number(conn.config?.maxMediaReconnectAttempts ?? DEFAULT_MAX_RECONNECT_ATTEMPTS);
+      mediaObj.reconnectAttempts = (mediaObj.reconnectAttempts || 0) + 1;
+      if (Number.isFinite(maxAttempts) && maxAttempts >= 0 && mediaObj.reconnectAttempts > maxAttempts) {
+        FileLogger.error(
+          `[Media] [${conn.rtmsType},${meetingUuid},${streamId}] ${mediaType} socket exceeded max reconnect attempts (${maxAttempts}); giving up.`
+        );
+        return;
+      }
+
+      const delayMs = computeReconnectDelayMs(mediaObj.reconnectAttempts, {
+        baseMs: Number(conn.config?.mediaReconnectBaseDelayMs) || INITIAL_RECONNECT_DELAY_MS,
+        maxMs: Number(conn.config?.mediaReconnectMaxDelayMs) || MAX_RECONNECT_DELAY_MS
+      });
+      FileLogger.log(
+        `[Media] [${conn.rtmsType},${meetingUuid},${streamId}] Reconnecting ${mediaType} in ${delayMs}ms (attempt ${mediaObj.reconnectAttempts}/${maxAttempts})...`
+      );
       mediaObj.reconnectTimer = setTimeout(() => {
         mediaObj.reconnectTimer = null;
         if (
@@ -221,7 +245,7 @@ export function connectToMediaWebSocket(
           mediaObj.mediaTypeFlag,
           emit
         );
-      }, 3000);
+      }, delayMs);
     } else {
       FileLogger.warn(`[Media] [${conn.rtmsType},${meetingUuid},${streamId}] Signaling not ready. Restarting both sockets...`);
       conn.connect();

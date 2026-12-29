@@ -14,4 +14,5 @@ WORKDIR /workspace/rtms-samples/audio/send_audio_to_azure_speech_to_text_service
 COPY --from=dependencies --chown=node:node /workspace /workspace
 USER node
 EXPOSE 3000
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 CMD node -e "const net=require('net');const s=net.connect(Number(process.env.PORT||3000),'127.0.0.1',()=>{s.end();process.exit(0);});s.on('error',()=>process.exit(1));setTimeout(()=>process.exit(1),2000);"
 CMD ["node", "index.js"]
