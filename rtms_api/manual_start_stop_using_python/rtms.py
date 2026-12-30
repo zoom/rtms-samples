@@ -206,7 +206,9 @@ def start_rtms(meeting_id, access_token):
 # Step 5: WebSocket 1 - Connect to Signaling WebSocket
 async def connect_to_signaling_websocket(meeting_uuid, stream_id, server_urls):
     print(f'Connecting to signaling WebSocket: {server_urls}')
-    
+    media_task = None
+    signaling_ws = None
+
     try:
         # Disable SSL certificate verification for development
         import ssl
@@ -256,7 +258,10 @@ async def connect_to_signaling_websocket(meeting_uuid, stream_id, server_urls):
                     with stream_lock_guard:
                         duplicate_signal_retry_counts[stream_id] = 0
                     media_url = get_media_server_url(msg.get('media_server', {}).get('server_urls'), 'transcript')
-                    await connect_to_media_websocket(media_url, meeting_uuid, stream_id, signaling_ws)
+                    if media_task is None or media_task.done():
+                        media_task = asyncio.create_task(
+                            connect_to_media_websocket(media_url, meeting_uuid, stream_id, signaling_ws)
+                        )
 
                 if msg.get('msg_type') == 2 and is_duplicate_signal_request:
                     with stream_lock_guard:
@@ -290,6 +295,9 @@ async def connect_to_signaling_websocket(meeting_uuid, stream_id, server_urls):
     except Exception as error:
         print(f'Signaling WebSocket error: {error}')
     finally:
+        if media_task is not None:
+            media_task.cancel()
+            await asyncio.gather(media_task, return_exceptions=True)
         with stream_lock_guard:
             if active_signaling_sockets.get(stream_id) is signaling_ws:
                 active_signaling_sockets.pop(stream_id, None)
